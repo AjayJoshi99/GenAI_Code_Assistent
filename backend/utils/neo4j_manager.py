@@ -193,29 +193,65 @@ class Neo4jManager:
 
         with self.driver.session() as session:
 
-            classes = session.run(
-                """
+            classes = session.run("""
                 MATCH (c:Class)
                 RETURN count(c) as count
-                """
-            ).single()["count"]
+                """).single()["count"]
 
-            functions = session.run(
-                """
+            functions = session.run("""
                 MATCH (f:Function)
                 RETURN count(f) as count
-                """
-            ).single()["count"]
+                """).single()["count"]
 
-            calls = session.run(
-                """
+            calls = session.run("""
                 MATCH ()-[r:CALLS]->()
                 RETURN count(r) as count
-                """
-            ).single()["count"]
+                """).single()["count"]
 
             return {
                 "classes": classes,
                 "functions": functions,
                 "calls": calls,
             }
+
+    def get_function_dependencies(self, function_names: list[str]):
+
+        query = """
+        MATCH (f:Function)-[:CALLS]->(called:Function)
+        WHERE f.name IN $function_names
+
+        RETURN
+            f.name as function_name,
+            collect(called.name) as dependencies
+        """
+
+        with self.driver.session() as session:
+
+            result = session.run(query, function_names=function_names)
+
+            return [dict(row) for row in result]
+
+    def get_repository_architecture(
+        self,
+        repo_id: str
+    ):
+        query = """
+        MATCH (f:File)
+
+        OPTIONAL MATCH
+        (f)-[:CONTAINS]->(fn:Function)
+
+        OPTIONAL MATCH
+        (fn)-[:CALLS]->(called)
+
+        RETURN
+            f.path as file,
+            collect(distinct fn.name) as functions,
+            collect(distinct called.name) as dependencies
+        """
+
+        with self.driver.session() as session:
+
+            result = session.run(query)
+
+            return [dict(record) for record in result]
