@@ -1,9 +1,6 @@
 from pathlib import Path
 
-from langchain_text_splitters import (
-    RecursiveCharacterTextSplitter,
-    Language
-)
+from langchain_text_splitters import RecursiveCharacterTextSplitter, Language
 
 IGNORED_DIRS = {
     ".git",
@@ -26,7 +23,7 @@ IGNORED_DIRS = {
     ".vscode",
     ".DS_Store",
     "site-packages",
-    "vendor"
+    "vendor",
 }
 
 IGNORED_EXTENSIONS = {
@@ -52,25 +49,38 @@ IGNORED_EXTENSIONS = {
     ".log",
 }
 
-MAX_FILE_SIZE = 2 * 1024 * 1024  
+MAX_FILE_SIZE = 2 * 1024 * 1024
+
+
+LANGUAGE_MAP = {
+    ".py": Language.PYTHON,
+    ".js": Language.JS,
+    ".ts": Language.JS,
+}
+
 
 def chunk_file(file_path: str):
 
-    with open(file_path, "r", encoding="utf-8") as f:
+    ext = Path(file_path).suffix.lower()
+
+    language = LANGUAGE_MAP.get(ext)
+
+    with open(file_path, "r", encoding="utf-8", errors="ignore") as f:
         code = f.read()
 
-    splitter = RecursiveCharacterTextSplitter.from_language(
-        language=Language.PYTHON,
-        chunk_size=2000,
-        chunk_overlap=150
-    )
+    if language:
 
-    docs = splitter.create_documents([code])
+        splitter = RecursiveCharacterTextSplitter.from_language(
+            language=language, chunk_size=2000, chunk_overlap=150
+        )
 
-    return docs
+    else:
+
+        splitter = RecursiveCharacterTextSplitter(chunk_size=2000, chunk_overlap=150)
+
+    return splitter.create_documents([code])
 
 
-from pathlib import Path
 
 
 def chunk_repository(repo_path):
@@ -86,10 +96,7 @@ def chunk_repository(repo_path):
         if file.stat().st_size > MAX_FILE_SIZE:
             continue
 
-        if any(
-            part in IGNORED_DIRS
-            for part in file.parts
-        ):
+        if any(part in IGNORED_DIRS for part in file.parts):
             continue
 
         if file.suffix.lower() in IGNORED_EXTENSIONS:

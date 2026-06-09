@@ -1,6 +1,7 @@
 import chromadb
-from utils.embeddings import get_embedding
-import uuid
+from utils.embeddings import get_embedding, get_embeddings_batch
+from repository.summary_repo import SummaryRepo
+from database.db_connectin import get_db_connection
 
 
 client = chromadb.PersistentClient(
@@ -13,34 +14,41 @@ collection = client.get_or_create_collection(
 )
 
 
-def store_chunks(chunks):
+def store_chunks(
+    chunks,
+    repo_id,
+    user_id
+):
 
-    repo_id = str(uuid.uuid4())
+    documents = [
+        doc.page_content
+        for doc in chunks
+    ]
+
+    print(
+        f"Generating embeddings for {len(documents)} chunks..."
+    )
+
+    embeddings = get_embeddings_batch(
+        documents
+    )
 
     ids = []
-    documents = []
-    embeddings = []
     metadatas = []
 
     for idx, doc in enumerate(chunks):
 
-        ids.append(str(idx))
-
-        documents.append(doc.page_content)
-
-        print(f"Generating embedding for chunk {idx}...")
-
-        embeddings.append(
-            get_embedding(
-                doc.page_content
-            )
+        ids.append(
+            f"{repo_id}_{idx}"
         )
 
         metadatas.append(
             {
-                "file_path":
-                doc.metadata["file_path"],
-                 "repo_id": repo_id
+                "repo_id": repo_id,
+                "user_id": user_id,
+                "file_path": doc.metadata[
+                    "file_path"
+                ]
             }
         )
 
@@ -51,8 +59,6 @@ def store_chunks(chunks):
         metadatas=metadatas
     )
 
-    return repo_id
-
 
 def search_code(query, repo_id):
 
@@ -60,18 +66,13 @@ def search_code(query, repo_id):
 
     return collection.query(
         query_embeddings=[query_embedding],
-        n_results=5,
-            where={
+        n_results=10,
+        where={
             "repo_id": repo_id
-        }
+        },
+        include=[
+            "documents",
+            "metadatas",
+            "distances"
+        ]
     )
-
-
-def get_summary_chunks(limit=800):
-
-    results = collection.get(
-        limit=limit,
-        include=["documents", "metadatas"]
-    )
-    print(f"Retrieved {len(results['documents'])} chunks for summary.")
-    return results["documents"]
